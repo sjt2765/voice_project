@@ -28,8 +28,8 @@ C:/Program Files/CMake/share/cmake-4.1/Modules/Platform/Windows-MSVC-CXX.cmake
 C:/Program Files/CMake/share/cmake-4.1/Modules/Platform/Windows-MSVC.cmake
 C:/Program Files/CMake/share/cmake-4.1/Modules/Platform/Windows.cmake
 C:/Program Files/CMake/share/cmake-4.1/Modules/Platform/WindowsPaths.cmake
-C:/vcpkg/installed/x64-windows/share/portaudio/PortAudioConfigVersion.cmake
 C:/vcpkg/installed/x64-windows/share/portaudio/portaudioConfig.cmake
+C:/vcpkg/installed/x64-windows/share/portaudio/portaudioConfigVersion.cmake
 C:/vcpkg/installed/x64-windows/share/portaudio/portaudioTargets-debug.cmake
 C:/vcpkg/installed/x64-windows/share/portaudio/portaudioTargets-release.cmake
 C:/vcpkg/installed/x64-windows/share/portaudio/portaudioTargets.cmake

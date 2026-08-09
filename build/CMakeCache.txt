@@ -258,6 +258,9 @@ X_VCPKG_APPLOCAL_DEPS_SERIALIZED:BOOL=OFF
 // triplet
 _VCPKG_INSTALLED_DIR:PATH=C:/vcpkg/installed
 
+//The directory containing a CMake configuration file for portaudio.
+portaudio_DIR:PATH=C:/vcpkg/installed/x64-windows/share/portaudio
+
 //The directory containing a CMake configuration file for unofficial-portaudio.
 unofficial-portaudio_DIR:PATH=unofficial-portaudio_DIR-NOTFOUND
 
