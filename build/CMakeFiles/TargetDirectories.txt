@@ -1,0 +1,3 @@
+C:/voice_project/build/CMakeFiles/voice_project.dir
+C:/voice_project/build/CMakeFiles/ALL_BUILD.dir
+C:/voice_project/build/CMakeFiles/ZERO_CHECK.dir
