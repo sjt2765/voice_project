@@ -1,0 +1,10 @@
+^C:\VOICE_PROJECT\BUILD\CMAKEFILES\0E583641929CD7AFC15F3B321A66D424\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" -SC:/voice_project -BC:/voice_project/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/voice_project/build/voice_project.sln
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
