@@ -21,3 +21,8 @@ add_executable(voice_project src/main.cpp)
 target_include_directories(voice_project PRIVATE "C:/vcpkg/installed/x64-windows/include")
 
 target_link_libraries(voice_project PRIVATE portaudio)
+
+# [추가 3] latency 측정용 실행 파일 추가
+add_executable(measure_latency src/measure_latency.cpp)
+target_include_directories(measure_latency PRIVATE "C:/vcpkg/installed/x64-windows/include")
+target_link_libraries(measure_latency PRIVATE portaudio)
