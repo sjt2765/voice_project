@@ -1,11 +1,16 @@
+#include "audio/audio_format.h"
+
+#include <cstdint>
 #include <iostream>
 #include <portaudio.h>
 
 // 오디오 포맷 및 저지연 목표 설정
-#define SAMPLE_RATE         (16000) // 음성 처리용 표준 16kHz
-// #define FRAMES_PER_BUFFER   (160)   // 16kHz 기준 160 프레임 = 10ms 지연
-#define FRAMES_PER_BUFFER   (0)   // 16kHz 기준 160 프레임 = 10ms 지연
-#define NUM_CHANNELS        (1)     // 모노(Mono) 채널
+#define FRAMES_PER_BUFFER   (0)
+
+struct AudioCallbackContext {
+    int inputChannels = 0;
+    int outputChannels = 0;
+};
 
 // 오디오 처리를 위한 논블로킹 콜백 함수
 // 사운드 카드가 160 프레임을 처리할 때마다 이 함수가 자동으로 호출됩니다.
@@ -42,8 +47,9 @@ static int audioCallback(const void *inputBuffer, void *outputBuffer,
                          PaStreamCallbackFlags statusFlags,
                          void *userData)
 {
-    float *in = (float*)inputBuffer;
-    float *out = (float*)outputBuffer;
+    const auto* in = static_cast<const std::int16_t*>(inputBuffer);
+    auto* out = static_cast<std::int16_t*>(outputBuffer);
+    const auto* context = static_cast<const AudioCallbackContext*>(userData);
 
     // 타임스탬프를 이용한 레이턴시 계산 (밀리초 단위)
     // DAC(스피커 출력 예정 시간) - ADC(마이크 입력된 시간)
@@ -60,14 +66,11 @@ static int audioCallback(const void *inputBuffer, void *outputBuffer,
         std::cout << "[System Metric] Current round-trip latency: " << latencyMs << " ms" << std::endl;
     }
 
-    if (in == nullptr) {
-        for (unsigned int i = 0; i < framesPerBuffer; i++) {
-            out[i] = 0.0f;
-        }
-    } else {
-        for (unsigned int i = 0; i < framesPerBuffer; i++) {
-            out[i] = in[i];
-        }
+    for (unsigned int i = 0; i < framesPerBuffer; i++) {
+        const float monoInput = voice::audio::readMonoPcm16(
+            in, i, context->inputChannels);
+        voice::audio::writeMonoPcm16(
+            out, i, context->outputChannels, monoInput);
     }
 
     return paContinue;
@@ -75,6 +78,7 @@ static int audioCallback(const void *inputBuffer, void *outputBuffer,
 
 int main() {
     PaError err;
+    AudioCallbackContext callbackContext{};
 
     std::cout << "Starting PortAudio 10ms low-latency loopback test..." << std::endl;
 
@@ -90,9 +94,10 @@ int main() {
         std::cerr << "Error: Cannot find the default microphone device." << std::endl;
         goto error;
     }
-    inputParameters.channelCount = NUM_CHANNELS;
-    inputParameters.sampleFormat = paFloat32; // 32비트 Float 설정
-    inputParameters.suggestedLatency = Pa_GetDeviceInfo(inputParameters.device)->defaultLowInputLatency;
+    const PaDeviceInfo* inputInfo = Pa_GetDeviceInfo(inputParameters.device);
+    inputParameters.channelCount = voice::audio::preferredDeviceChannels(inputInfo->maxInputChannels);
+    inputParameters.sampleFormat = paInt16;
+    inputParameters.suggestedLatency = inputInfo->defaultLowInputLatency;
     inputParameters.hostApiSpecificStreamInfo = nullptr;
 
     // 출력(스피커/이어폰) 파라미터 설정
@@ -102,20 +107,30 @@ int main() {
         std::cerr << "Error: Cannot find the default speaker device." << std::endl;
         goto error;
     }
-    outputParameters.channelCount = NUM_CHANNELS;
-    outputParameters.sampleFormat = paFloat32;
-    outputParameters.suggestedLatency = Pa_GetDeviceInfo(outputParameters.device)->defaultLowOutputLatency;
+    const PaDeviceInfo* outputInfo = Pa_GetDeviceInfo(outputParameters.device);
+    outputParameters.channelCount = voice::audio::preferredDeviceChannels(outputInfo->maxOutputChannels);
+    outputParameters.sampleFormat = paInt16;
+    outputParameters.suggestedLatency = outputInfo->defaultLowOutputLatency;
     outputParameters.hostApiSpecificStreamInfo = nullptr;
+
+    callbackContext = AudioCallbackContext{
+        inputParameters.channelCount,
+        outputParameters.channelCount
+    };
+
+    std::cout << "[System] Device format: " << voice::audio::kSampleRate
+              << " Hz, 16-bit PCM, input=" << callbackContext.inputChannels
+              << "ch, output=" << callbackContext.outputChannels << "ch" << std::endl;
 
     // 오디오 스트림 열기
     err = Pa_OpenStream(&stream,
                         &inputParameters,
                         &outputParameters,
-                        SAMPLE_RATE,
+                        voice::audio::kSampleRate,
                         FRAMES_PER_BUFFER,
                         paClipOff, // 클리핑 방지 오버헤드 제거
                         audioCallback,
-                        nullptr); // userdata는 현재 사용 안 함
+                        &callbackContext);
     if (err != paNoError) goto error;
 
     // 오디오 스트림 시작

@@ -1,0 +1,7 @@
+RNNoise version: v0.2
+Source commit: 904a876dce1f9ab8860c0a5000ed151f9f6eef58
+Model version: 0b50c45
+Upstream: https://github.com/xiph/rnnoise
+
+The source and default model data are vendored because the vcpkg RNNoise port
+does not support Windows. Keep this file in sync when updating RNNoise.

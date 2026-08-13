@@ -1,0 +1,128 @@
+#include "audio/audio_format.h"
+
+#include <cstdint>
+#include <iostream>
+#include <portaudio.h>
+
+// v2와 완벽하게 동일한 통제 변인 설정 (48kHz, 480 프레임)
+constexpr unsigned long kFramesPerBuffer = 480;
+
+struct LatencyCallbackContext {
+    int inputChannels = 0;
+    int outputChannels = 0;
+};
+
+static unsigned long long totalFrames = 0;
+static unsigned long long impulseFiredFrame = 0;
+static bool isImpulseFired = false;
+static bool isImpulseDetected = false;
+
+// v2와 동일한 정밀한 측정 로직(단일 프레임 펄스 및 정확한 시점 기록) 적용
+static int measureCallback(const void *inputBuffer, void *outputBuffer,
+                           unsigned long framesPerBuffer,
+                           const PaStreamCallbackTimeInfo* timeInfo,
+                           PaStreamCallbackFlags statusFlags,
+                           void *userData)
+{
+    const auto* in = static_cast<const std::int16_t*>(inputBuffer);
+    auto* out = static_cast<std::int16_t*>(outputBuffer);
+    const auto* context = static_cast<const LatencyCallbackContext*>(userData);
+
+    if (isImpulseFired && !isImpulseDetected && in != nullptr) {
+        for (unsigned int i = 0; i < framesPerBuffer; i++) {
+            const float monoInput = voice::audio::readMonoPcm16(
+                in, i, context->inputChannels);
+            if (monoInput > 0.5f) {  // 감지 임계값 0.5f로 통일
+                unsigned long long detectedFrame = totalFrames + i;
+                
+                double latencyMs = (detectedFrame - impulseFiredFrame) * 1000.0 /
+                                   voice::audio::kSampleRate;
+                
+                std::cout << "\n[Measurement] Impulse detected!" << std::endl;
+                std::cout << "[Measurement] True Round-Trip Latency: " << latencyMs << " ms" << std::endl;
+                
+                isImpulseDetected = true;
+                break;
+            }
+        }
+    }
+
+    // 단일 프레임의 정밀한 펄스 생성 및 정확한 시점 기록
+    for (unsigned int i = 0; i < framesPerBuffer; i++) {
+        const bool fireImpulse =
+            totalFrames + i == static_cast<unsigned long long>(voice::audio::kSampleRate) &&
+            !isImpulseFired;
+        voice::audio::writeMonoPcm16(
+            out, i, context->outputChannels, fireImpulse ? 1.0f : 0.0f);
+        if (fireImpulse) {
+            impulseFiredFrame = totalFrames + i; // 펄스가 발생한 정확한 프레임 기록
+            isImpulseFired = true;
+            if (i == 0) std::cout << "[Measurement] 1 second passed: Firing impulse!" << std::endl;
+        }
+    }
+
+    totalFrames += framesPerBuffer;
+    return (isImpulseDetected) ? paComplete : paContinue;
+}
+
+int main() {
+    PaError err;
+    LatencyCallbackContext callbackContext{};
+    std::cout << "Starting Acoustic Impulse Latency Measurement (v1: Default WMME)..." << std::endl;
+
+    err = Pa_Initialize();
+    if (err != paNoError) goto error;
+
+    PaStream *stream;
+    
+    // 호스트 API를 강제하지 않고 PortAudio의 기본값(WMME)을 그대로 사용
+    PaStreamParameters inputParameters;
+    inputParameters.device = Pa_GetDefaultInputDevice();
+    const PaDeviceInfo* inputInfo = Pa_GetDeviceInfo(inputParameters.device);
+    inputParameters.channelCount = voice::audio::preferredDeviceChannels(inputInfo->maxInputChannels);
+    inputParameters.sampleFormat = paInt16;
+    inputParameters.suggestedLatency = inputInfo->defaultLowInputLatency;
+    inputParameters.hostApiSpecificStreamInfo = nullptr;
+
+    PaStreamParameters outputParameters;
+    outputParameters.device = Pa_GetDefaultOutputDevice();
+    const PaDeviceInfo* outputInfo = Pa_GetDeviceInfo(outputParameters.device);
+    outputParameters.channelCount = voice::audio::preferredDeviceChannels(outputInfo->maxOutputChannels);
+    outputParameters.sampleFormat = paInt16;
+    outputParameters.suggestedLatency = outputInfo->defaultLowOutputLatency;
+    outputParameters.hostApiSpecificStreamInfo = nullptr;
+
+    callbackContext = LatencyCallbackContext{
+        inputParameters.channelCount,
+        outputParameters.channelCount
+    };
+
+    err = Pa_OpenStream(&stream, &inputParameters, &outputParameters,
+                        voice::audio::kSampleRate, kFramesPerBuffer, paClipOff,
+                        measureCallback, &callbackContext);
+    if (err != paNoError) goto error;
+
+    err = Pa_StartStream(stream);
+    if (err != paNoError) goto error;
+
+    std::cout << "Listening for impulse... (Will timeout in 5 seconds if not detected)" << std::endl;
+    
+    while(Pa_IsStreamActive(stream) == 1 &&
+          totalFrames < static_cast<unsigned long long>(voice::audio::kSampleRate) * 5) {
+        Pa_Sleep(100);
+    }
+
+    err = Pa_CloseStream(stream);
+    if (err != paNoError) goto error;
+
+    Pa_Terminate();
+    if (!isImpulseDetected) {
+        std::cout << "Measurement failed: Could not detect the impulse." << std::endl;
+    }
+    return 0;
+
+error:
+    Pa_Terminate();
+    std::cerr << "PortAudio Error: " << Pa_GetErrorText(err) << std::endl;
+    return -1;
+}

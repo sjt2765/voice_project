@@ -1,0 +1,20 @@
+# CMake build output
+build/
+out/
+cmake-build-*/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Compiled files
+*.exe
+*.dll
+*.obj
+*.pdb
+*.ilk
+
+# Temporary files
+*.tmp
+*.log
