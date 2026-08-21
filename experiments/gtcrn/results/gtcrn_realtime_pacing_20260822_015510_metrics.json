@@ -1,0 +1,178 @@
+{
+  "benchmark": {
+    "name": "gtcrn_onnx_realtime_pacing",
+    "kind": "absolute_deadline_producer_worker_simulation",
+    "requested_seconds": 30.0,
+    "actual_wall_seconds_after_start": 30.0162397,
+    "scheduled_frames": 1875,
+    "attempted_frames": 1875,
+    "period_samples": 256,
+    "period_ms": 16.0,
+    "sample_rate": 16000,
+    "queue_capacity": 4,
+    "warmup_frames": 100,
+    "cpu_threads": 1
+  },
+  "environment": {
+    "python": "3.10.20",
+    "numpy": "1.24.4",
+    "onnxruntime": "1.15.1",
+    "available_providers": [
+      "CPUExecutionProvider"
+    ],
+    "active_providers": [
+      "CPUExecutionProvider"
+    ],
+    "gtcrn_commit": "502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73"
+  },
+  "config": {
+    "name": "gtcrn_onnx_streaming_dns3",
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 512,
+    "hop_length": 256,
+    "window": "sqrt_hann",
+    "center": true,
+    "onnx_model": "third_party/gtcrn/stream/onnx_models/gtcrn_simple.onnx",
+    "checkpoint": "third_party/gtcrn/stream/onnx_models/model_trained_on_dns3.tar",
+    "input_audio": "experiments/gtcrn/results/baseline_mix.wav",
+    "max_spectral_error": 0.0001,
+    "max_waveform_error": 0.0001
+  },
+  "audio_source": {
+    "input_path": "C:\\voice_project\\experiments\\gtcrn\\results\\baseline_mix.wav",
+    "input_channels": 1,
+    "source_samples": 156302,
+    "source_blocks": 611,
+    "source_is_looped_without_model_reset": true
+  },
+  "callback": {
+    "attempted_input_frames": 1875,
+    "enqueued_input_frames": 1875,
+    "input_queue_overflow": 0,
+    "period_miss_count": 0,
+    "scheduling_jitter": {
+      "mean_ms": 0.5486412800000001,
+      "p50_ms": 0.5205,
+      "p95_ms": 1.06573,
+      "p99_ms": 1.133252,
+      "max_ms": 1.5254
+    },
+    "interval_error": {
+      "mean_ms": -0.00041584845250800407,
+      "p50_ms": 0.0015,
+      "p95_ms": 0.67284,
+      "p99_ms": 0.956954,
+      "min_ms": -1.0332,
+      "max_ms": 1.3896
+    },
+    "enqueue_time": {
+      "mean_ms": 0.014766666666666668,
+      "p50_ms": 0.0137,
+      "p95_ms": 0.024929999999999994,
+      "p99_ms": 0.041337999999999986,
+      "max_ms": 0.1229
+    }
+  },
+  "worker": {
+    "processed_frames": 1875,
+    "sequence_gap_count": 0,
+    "queue_wait": {
+      "mean_ms": 0.14807184,
+      "p50_ms": 0.137,
+      "p95_ms": 0.2385,
+      "p99_ms": 0.3952279999999999,
+      "max_ms": 0.5599
+    },
+    "completion_from_scheduled_callback": {
+      "mean_ms": 2.33876656,
+      "p50_ms": 2.2808,
+      "p95_ms": 3.2403500000000003,
+      "p99_ms": 3.8799059999999996,
+      "max_ms": 5.2928
+    },
+    "deadline_lateness": {
+      "mean_ms": -13.661233439999998,
+      "p50_ms": -13.7192,
+      "p95_ms": -12.75965,
+      "p99_ms": -12.120094000000002,
+      "min_ms": -14.598,
+      "max_ms": -10.7072
+    },
+    "deadline_miss_count": 0,
+    "buffer": {
+      "mean_ms": 0.009141226666666667,
+      "p50_ms": 0.008,
+      "p95_ms": 0.018629999999999994,
+      "p99_ms": 0.027852,
+      "max_ms": 0.0506
+    },
+    "stft": {
+      "mean_ms": 0.05236992,
+      "p50_ms": 0.0474,
+      "p95_ms": 0.09305999999999999,
+      "p99_ms": 0.144172,
+      "max_ms": 0.2422
+    },
+    "onnx": {
+      "mean_ms": 1.4787520533333334,
+      "p50_ms": 1.3896,
+      "p95_ms": 2.07867,
+      "p99_ms": 2.60872,
+      "max_ms": 4.0321
+    },
+    "istft": {
+      "mean_ms": 0.08539205333333333,
+      "p50_ms": 0.0759,
+      "p95_ms": 0.15998999999999994,
+      "p99_ms": 0.24019199999999996,
+      "max_ms": 0.3747
+    },
+    "processing_total": {
+      "mean_ms": 1.62837952,
+      "p50_ms": 1.5274,
+      "p95_ms": 2.33413,
+      "p99_ms": 2.924578,
+      "max_ms": 4.2434
+    },
+    "flush_ms": 0.006,
+    "cache_is_finite": true,
+    "exception": null
+  },
+  "queues": {
+    "capacity": 4,
+    "input_overflow": 0,
+    "output_overflow": 0,
+    "max_input_depth_after_put": 1,
+    "max_input_depth_after_worker_get": 1
+  },
+  "playback": {
+    "startup_delay_ticks": 2,
+    "startup_delay_ms": 32.0,
+    "expected_frames": 1875,
+    "consumed_frames": 1875,
+    "underflow": 0,
+    "stale_output_frames": 0,
+    "duplicate_output_frames": 0,
+    "output_queue_overflow": 0,
+    "emitted_output_frames": 1875,
+    "non_finite_output_frames": 0,
+    "ready_margin_before_scheduled_playback": {
+      "mean_ms": 13.670483999999998,
+      "p50_ms": 13.7192,
+      "p95_ms": 14.338809999999999,
+      "p99_ms": 14.510116,
+      "min_ms": 10.7072,
+      "max_ms": 29.9227
+    }
+  },
+  "shutdown": {
+    "interrupted_by_user": false,
+    "stop_token_enqueued": true,
+    "worker_join_timed_out": false
+  },
+  "result": {
+    "passed": true,
+    "note": "Python pacing simulation only; WASAPI, resampling, device buffers, and physical round-trip latency are excluded."
+  }
+}

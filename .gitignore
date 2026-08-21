@@ -18,3 +18,18 @@ cmake-build-*/
 # Temporary files
 *.tmp
 *.log
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Runtime console logs
+log/
+
+# Generated GTCRN audio outputs
+# baseline_mix.wav is the reproducible test input referenced by the configs.
+experiments/gtcrn/results/*.wav
+!experiments/gtcrn/results/baseline_mix.wav
+
+# Preliminary real-time pacing results created before the timer fix
+experiments/gtcrn/results/realtime_pacing_*_metrics.json

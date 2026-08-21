@@ -1,0 +1,3 @@
+[submodule "third_party/gtcrn"]
+	path = third_party/gtcrn
+	url = https://github.com/Xiaobin-Rong/gtcrn.git

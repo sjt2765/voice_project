@@ -1,0 +1,87 @@
+{
+  "benchmark": {
+    "name": "gtcrn_official_dns3_baseline",
+    "kind": "offline_whole_utterance",
+    "warmup_runs": 10,
+    "measured_runs": 30,
+    "device": "cuda",
+    "cpu_threads": 8
+  },
+  "environment": {
+    "python": "3.10.20",
+    "numpy": "1.24.4",
+    "pytorch": "1.11.0+cu113",
+    "cuda_runtime": "11.3",
+    "cuda_available": true,
+    "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+    "gtcrn_commit": "502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73"
+  },
+  "config": {
+    "name": "gtcrn_official_dns3_baseline",
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 512,
+    "hop_length": 256,
+    "window": "sqrt_hann",
+    "center": true,
+    "checkpoint": "third_party/gtcrn/checkpoints/model_trained_on_dns3.tar",
+    "input_audio": "experiments/gtcrn/results/baseline_mix.wav"
+  },
+  "model": {
+    "total_parameters": 48245,
+    "trainable_parameters": 23669,
+    "checkpoint_bytes": 579819
+  },
+  "audio": {
+    "input_path": "C:\\voice_project\\experiments\\gtcrn\\results\\baseline_mix.wav",
+    "output_path": "C:\\voice_project\\experiments\\gtcrn\\results\\baseline_offline_cuda_enhanced.wav",
+    "sample_rate": 16000,
+    "input_channels": 1,
+    "processing_channels": 1,
+    "input_samples": 156302,
+    "output_samples": 156302,
+    "duration_seconds": 9.768875,
+    "input_rms": 0.08497702703703414,
+    "output_rms": 0.06370836046684104,
+    "output_is_finite": true
+  },
+  "timing": {
+    "stft": {
+      "mean_ms": 0.17786000000000002,
+      "p50_ms": 0.15515,
+      "p95_ms": 0.3321399999999999,
+      "p99_ms": 0.36306700000000003,
+      "max_ms": 0.3682
+    },
+    "model": {
+      "mean_ms": 70.85112000000001,
+      "p50_ms": 69.2159,
+      "p95_ms": 80.888885,
+      "p99_ms": 82.662609,
+      "max_ms": 83.3116
+    },
+    "istft": {
+      "mean_ms": 0.9522466666666667,
+      "p50_ms": 0.87585,
+      "p95_ms": 1.6981199999999999,
+      "p99_ms": 1.8107,
+      "max_ms": 1.8397
+    },
+    "total": {
+      "mean_ms": 71.98122666666669,
+      "p50_ms": 70.5396,
+      "p95_ms": 82.28526,
+      "p99_ms": 83.89620400000001,
+      "max_ms": 84.4334
+    },
+    "real_time_factor": 0.007368425398693983
+  },
+  "memory": {
+    "cuda_peak_allocated_bytes": 28378624
+  },
+  "limitations": [
+    "This is whole-utterance offline timing, not streaming frame latency.",
+    "File decoding and output WAV encoding are excluded from timing.",
+    "Objective quality metrics require a matching clean reference signal."
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "benchmark": {
+    "name": "gtcrn_onnx_streaming_dns3",
+    "kind": "spectral_frame_model_streaming",
+    "runtime": "onnxruntime",
+    "device": "cpu",
+    "warmup_frames": 100,
+    "repetitions": 10,
+    "measured_frames": 6110,
+    "cpu_threads": 1
+  },
+  "environment": {
+    "python": "3.10.20",
+    "numpy": "1.24.4",
+    "pytorch_reference": "1.11.0+cu113",
+    "onnxruntime": "1.15.1",
+    "available_providers": [
+      "CPUExecutionProvider"
+    ],
+    "active_providers": [
+      "CPUExecutionProvider"
+    ],
+    "gtcrn_commit": "502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73"
+  },
+  "config": {
+    "name": "gtcrn_onnx_streaming_dns3",
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 512,
+    "hop_length": 256,
+    "window": "sqrt_hann",
+    "center": true,
+    "onnx_model": "third_party/gtcrn/stream/onnx_models/gtcrn_simple.onnx",
+    "checkpoint": "third_party/gtcrn/stream/onnx_models/model_trained_on_dns3.tar",
+    "input_audio": "experiments/gtcrn/results/baseline_mix.wav",
+    "max_spectral_error": 0.0001,
+    "max_waveform_error": 0.0001
+  },
+  "model": {
+    "onnx_model_bytes": 535190,
+    "checkpoint_bytes": 737323,
+    "offline_parameters": 48245,
+    "stream_parameters": 48245,
+    "input_frame_shape": [
+      1,
+      257,
+      1,
+      2
+    ],
+    "output_frame_shape": [
+      1,
+      257,
+      1,
+      2
+    ],
+    "spectrum_frames_per_pass": 611,
+    "inputs": {
+      "mix": {
+        "shape": [
+          1,
+          257,
+          1,
+          2
+        ],
+        "type": "tensor(float)"
+      },
+      "conv_cache": {
+        "shape": [
+          2,
+          1,
+          16,
+          16,
+          33
+        ],
+        "type": "tensor(float)"
+      },
+      "tra_cache": {
+        "shape": [
+          2,
+          3,
+          1,
+          1,
+          16
+        ],
+        "type": "tensor(float)"
+      },
+      "inter_cache": {
+        "shape": [
+          2,
+          1,
+          33,
+          16
+        ],
+        "type": "tensor(float)"
+      }
+    },
+    "outputs": {
+      "enh": {
+        "shape": [
+          1,
+          257,
+          1,
+          2
+        ],
+        "type": "tensor(float)"
+      },
+      "conv_cache_out": {
+        "shape": [
+          2,
+          1,
+          16,
+          16,
+          33
+        ],
+        "type": "tensor(float)"
+      },
+      "tra_cache_out": {
+        "shape": [
+          2,
+          3,
+          1,
+          1,
+          16
+        ],
+        "type": "tensor(float)"
+      },
+      "inter_cache_out": {
+        "shape": [
+          2,
+          1,
+          33,
+          16
+        ],
+        "type": "tensor(float)"
+      }
+    }
+  },
+  "caches": {
+    "conv_shape": [
+      2,
+      1,
+      16,
+      16,
+      33
+    ],
+    "tra_shape": [
+      2,
+      3,
+      1,
+      1,
+      16
+    ],
+    "inter_shape": [
+      2,
+      1,
+      33,
+      16
+    ],
+    "all_finite": true,
+    "reset_at_each_repetition": true
+  },
+  "audio": {
+    "input_path": "C:\\voice_project\\experiments\\gtcrn\\results\\baseline_mix.wav",
+    "output_path": "C:\\voice_project\\experiments\\gtcrn\\results\\streaming_onnx_cpu_enhanced.wav",
+    "sample_rate": 16000,
+    "input_channels": 1,
+    "processing_channels": 1,
+    "input_samples": 156302,
+    "output_samples": 156302,
+    "duration_seconds": 9.768875,
+    "input_rms": 0.08497702703703414,
+    "output_rms": 0.06328180270346727,
+    "output_is_finite": true
+  },
+  "equivalence": {
+    "reference": "PyTorch StreamGTCRN using the same checkpoint",
+    "spectral": {
+      "max_abs": 1.239776611328125e-05,
+      "mean_abs": 3.362365355870981e-08,
+      "rms": 1.6908965416254782e-07,
+      "reference_rms": 0.7173003999790095,
+      "relative_rms": 2.3573060069044423e-07
+    },
+    "waveform": {
+      "max_abs": 1.1920928955078125e-07,
+      "mean_abs": 9.050567392187336e-09,
+      "rms": 1.4145927109677968e-08,
+      "reference_rms": 0.06328179615482381,
+      "relative_rms": 2.2353864727652268e-07
+    },
+    "max_spectral_error_allowed": 0.0001,
+    "max_waveform_error_allowed": 0.0001,
+    "passed": true
+  },
+  "timing": {
+    "measured_region": "onnxruntime.InferenceSession.run only",
+    "model_frame": {
+      "mean_ms": 1.1373558428805237,
+      "p50_ms": 1.0808,
+      "p95_ms": 1.454265,
+      "p99_ms": 1.8624229999999993,
+      "max_ms": 33.2478
+    },
+    "hop_budget_ms": 16.0,
+    "real_time_factor": 0.07108474018003273,
+    "deadline_miss_count": 1,
+    "deadline_miss_rate": 0.00016366612111292964,
+    "p99_deadline_passed": true
+  },
+  "result": {
+    "passed": true,
+    "note": "Model-state streaming only; streaming STFT/ISTFT, resampling, and audio I/O are excluded."
+  }
+}

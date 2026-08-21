@@ -1,0 +1,11 @@
+{
+  "name": "gtcrn_official_dns3_baseline",
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "win_length": 512,
+  "hop_length": 256,
+  "window": "sqrt_hann",
+  "center": true,
+  "checkpoint": "third_party/gtcrn/checkpoints/model_trained_on_dns3.tar",
+  "input_audio": "experiments/gtcrn/results/baseline_mix.wav"
+}

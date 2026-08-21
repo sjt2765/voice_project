@@ -1,0 +1,14 @@
+{
+  "name": "gtcrn_official_streaming_dns3",
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "win_length": 512,
+  "hop_length": 256,
+  "window": "sqrt_hann",
+  "center": true,
+  "checkpoint": "third_party/gtcrn/stream/onnx_models/model_trained_on_dns3.tar",
+  "input_audio": "experiments/gtcrn/results/baseline_mix.wav",
+  "max_spectral_error_cpu": 0.0001,
+  "max_spectral_error_cuda": 0.01,
+  "max_waveform_error": 0.0001
+}

@@ -1,0 +1,129 @@
+{
+  "benchmark": {
+    "name": "gtcrn_official_streaming_dns3",
+    "kind": "spectral_frame_model_streaming",
+    "device": "cpu",
+    "warmup_frames": 100,
+    "repetitions": 10,
+    "measured_frames": 6110,
+    "cpu_threads": 1
+  },
+  "environment": {
+    "python": "3.10.20",
+    "numpy": "1.24.4",
+    "pytorch": "1.11.0+cu113",
+    "cuda_runtime": "11.3",
+    "cuda_available": true,
+    "gpu": null,
+    "gtcrn_commit": "502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73"
+  },
+  "config": {
+    "name": "gtcrn_official_streaming_dns3",
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 512,
+    "hop_length": 256,
+    "window": "sqrt_hann",
+    "center": true,
+    "checkpoint": "third_party/gtcrn/stream/onnx_models/model_trained_on_dns3.tar",
+    "input_audio": "experiments/gtcrn/results/baseline_mix.wav",
+    "max_spectral_error_cpu": 0.0001,
+    "max_spectral_error_cuda": 0.01,
+    "max_waveform_error": 0.0001
+  },
+  "model": {
+    "offline_parameters": 48245,
+    "stream_parameters": 48245,
+    "checkpoint_bytes": 737323,
+    "input_frame_shape": [
+      1,
+      257,
+      1,
+      2
+    ],
+    "output_frame_shape": [
+      1,
+      257,
+      1,
+      2
+    ],
+    "spectrum_frames_per_pass": 611
+  },
+  "caches": {
+    "conv_shape": [
+      2,
+      1,
+      16,
+      16,
+      33
+    ],
+    "tra_shape": [
+      2,
+      3,
+      1,
+      1,
+      16
+    ],
+    "inter_shape": [
+      2,
+      1,
+      33,
+      16
+    ],
+    "all_finite": true,
+    "reset_at_each_repetition": true
+  },
+  "audio": {
+    "input_path": "C:\\voice_project\\experiments\\gtcrn\\results\\baseline_mix.wav",
+    "output_path": "C:\\voice_project\\experiments\\gtcrn\\results\\streaming_pytorch_cpu_enhanced.wav",
+    "sample_rate": 16000,
+    "input_channels": 1,
+    "processing_channels": 1,
+    "input_samples": 156302,
+    "output_samples": 156302,
+    "duration_seconds": 9.768875,
+    "input_rms": 0.08497702703703414,
+    "output_rms": 0.06328179615482381,
+    "output_is_finite": true
+  },
+  "equivalence": {
+    "spectral": {
+      "max_abs": 7.271766662597656e-06,
+      "mean_abs": 1.8031617088354324e-08,
+      "rms": 8.920049054950141e-08,
+      "reference_rms": 0.7173004150390625,
+      "relative_rms": 1.2435583585101995e-07
+    },
+    "waveform": {
+      "max_abs": 8.940696716308594e-08,
+      "mean_abs": 5.286461934872477e-09,
+      "rms": 8.346362712075006e-09,
+      "reference_rms": 0.06328179687261581,
+      "relative_rms": 1.3189199421503872e-07
+    },
+    "max_spectral_error_allowed": 0.0001,
+    "max_waveform_error_allowed": 0.0001,
+    "passed": true
+  },
+  "timing": {
+    "model_frame": {
+      "mean_ms": 8.108715450081831,
+      "p50_ms": 7.84765,
+      "p95_ms": 9.334445,
+      "p99_ms": 11.535203,
+      "max_ms": 31.6248
+    },
+    "hop_budget_ms": 16.0,
+    "real_time_factor": 0.5067947156301145,
+    "deadline_miss_count": 12,
+    "deadline_miss_rate": 0.0019639934533551553,
+    "p99_deadline_passed": true
+  },
+  "memory": {
+    "cuda_peak_allocated_bytes": null
+  },
+  "result": {
+    "passed": true,
+    "note": "Model-state streaming only; streaming STFT/ISTFT, resampling, and audio I/O are excluded."
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "benchmark": {
+    "name": "gtcrn_onnx_waveform_block_streaming",
+    "kind": "causal_waveform_block_streaming_simulation",
+    "runtime": "onnxruntime",
+    "device": "cpu",
+    "warmup_frames": 100,
+    "repetitions": 10,
+    "frames_per_pass": 611,
+    "measured_frames": 6110,
+    "cpu_threads": 1
+  },
+  "environment": {
+    "python": "3.10.20",
+    "numpy": "1.24.4",
+    "pytorch_frontend_reference": "1.11.0+cu113",
+    "onnxruntime": "1.15.1",
+    "available_providers": [
+      "CPUExecutionProvider"
+    ],
+    "active_providers": [
+      "CPUExecutionProvider"
+    ],
+    "gtcrn_commit": "502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73"
+  },
+  "config": {
+    "name": "gtcrn_onnx_streaming_dns3",
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 512,
+    "hop_length": 256,
+    "window": "sqrt_hann",
+    "center": true,
+    "onnx_model": "third_party/gtcrn/stream/onnx_models/gtcrn_simple.onnx",
+    "checkpoint": "third_party/gtcrn/stream/onnx_models/model_trained_on_dns3.tar",
+    "input_audio": "experiments/gtcrn/results/baseline_mix.wav",
+    "max_spectral_error": 0.0001,
+    "max_waveform_error": 0.0001
+  },
+  "frontend": {
+    "sample_rate": 16000,
+    "n_fft": 512,
+    "win_length": 512,
+    "hop_length": 256,
+    "window": "periodic_sqrt_hann",
+    "configured_center": true,
+    "effective_center": false,
+    "start_padding": "one zero hop",
+    "start_padding_samples": 256,
+    "end_padding_samples": 114,
+    "structural_lookahead_samples": 256,
+    "structural_lookahead_ms": 16.0,
+    "frame_input_shape": [
+      1,
+      257,
+      1,
+      2
+    ],
+    "uses_streaming_stft": true,
+    "uses_streaming_istft_overlap_add": true
+  },
+  "model": {
+    "path": "C:\\voice_project\\third_party\\gtcrn\\stream\\onnx_models\\gtcrn_simple.onnx",
+    "bytes": 535190,
+    "conv_cache_shape": [
+      2,
+      1,
+      16,
+      16,
+      33
+    ],
+    "tra_cache_shape": [
+      2,
+      3,
+      1,
+      1,
+      16
+    ],
+    "inter_cache_shape": [
+      2,
+      1,
+      33,
+      16
+    ],
+    "cache_is_finite": true
+  },
+  "audio": {
+    "input_path": "C:\\voice_project\\experiments\\gtcrn\\results\\baseline_mix.wav",
+    "output_path": "C:\\voice_project\\experiments\\gtcrn\\results\\streaming_onnx_audio_cpu_enhanced.wav",
+    "sample_rate": 16000,
+    "input_channels": 1,
+    "processing_channels": 1,
+    "input_samples": 156302,
+    "padded_input_samples": 156416,
+    "output_samples": 156302,
+    "duration_seconds": 9.768875,
+    "input_rms": 0.08497702703703414,
+    "output_rms": 0.06332837390719975,
+    "output_is_finite": true
+  },
+  "frontend_validation": {
+    "streaming_vs_batch_causal_stft": {
+      "max_abs": 3.814697265625e-06,
+      "mean_abs": 6.212260002590028e-08,
+      "rms": 1.0581562282435007e-07,
+      "reference_rms": 0.9884249166207719,
+      "relative_rms": 1.070547909558094e-07
+    },
+    "identity_stft_istft_waveform": {
+      "max_abs": 5.960464477539063e-08,
+      "mean_abs": 2.4580941161272035e-09,
+      "rms": 4.880043777291412e-09,
+      "reference_rms": 0.08497702703703414,
+      "relative_rms": 5.742780075330975e-08
+    },
+    "max_spectral_error_allowed": 0.0001,
+    "max_waveform_error_allowed": 0.0001,
+    "passed": true
+  },
+  "timing": {
+    "measured_region": "input buffer + NumPy RFFT + ONNX session.run + NumPy IRFFT/OLA",
+    "buffer": {
+      "mean_ms": 0.001545875613747954,
+      "p50_ms": 0.0014,
+      "p95_ms": 0.0019,
+      "p99_ms": 0.0029,
+      "max_ms": 0.0192
+    },
+    "stft": {
+      "mean_ms": 0.011683535188216038,
+      "p50_ms": 0.011,
+      "p95_ms": 0.0158,
+      "p99_ms": 0.022490999999999983,
+      "max_ms": 0.055
+    },
+    "onnx": {
+      "mean_ms": 1.0495414075286416,
+      "p50_ms": 1.0134,
+      "p95_ms": 1.1777549999999999,
+      "p99_ms": 1.7063829999999998,
+      "max_ms": 2.047
+    },
+    "istft": {
+      "mean_ms": 0.039942307692307694,
+      "p50_ms": 0.0372,
+      "p95_ms": 0.0552,
+      "p99_ms": 0.07615499999999993,
+      "max_ms": 0.1564
+    },
+    "total": {
+      "mean_ms": 1.104203551554828,
+      "p50_ms": 1.0661,
+      "p95_ms": 1.2454450000000004,
+      "p99_ms": 1.7971919999999997,
+      "max_ms": 2.1452
+    },
+    "end_of_stream_flush": {
+      "mean_ms": 0.004860000000000001,
+      "p50_ms": 0.0047,
+      "p95_ms": 0.005255,
+      "p99_ms": 0.005291,
+      "max_ms": 0.0053
+    },
+    "hop_budget_ms": 16.0,
+    "real_time_factor": 0.06901272197217675,
+    "deadline_miss_count": 0,
+    "deadline_miss_rate": 0.0,
+    "p99_deadline_passed": true
+  },
+  "result": {
+    "passed": true,
+    "note": "File-driven causal waveform-block simulation. WASAPI, real-time pacing, 48/16 kHz resampling, and device latency are excluded."
+  }
+}
