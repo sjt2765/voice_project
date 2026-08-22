@@ -101,3 +101,54 @@ target_link_libraries(realtime_rnnoise_wasapi_128 PRIVATE rnnoise_realtime_suppo
 # 실제 오디오 장치 없이 480/128프레임 경계와 FIFO 동작을 검증한다.
 add_executable(rnnoise_pipeline_test src/rnnoise_pipeline_test.cpp)
 target_link_libraries(rnnoise_pipeline_test PRIVATE rnnoise_realtime_support)
+
+# -----------------------------------------------------------------------------
+# GTCRN ONNX Runtime C++ baseline
+#
+# The prebuilt ONNX Runtime package is intentionally kept out of Git. Set
+# ONNXRUNTIME_ROOT when it is installed somewhere other than the default path.
+# If the package is absent, the existing RNNoise targets can still be configured.
+# -----------------------------------------------------------------------------
+option(VOICE_ENABLE_GTCRN_ONNX "Build the GTCRN ONNX Runtime C++ tests" ON)
+set(ONNXRUNTIME_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime-win-x64-1.15.1"
+    CACHE PATH "Root directory of the ONNX Runtime C/C++ package")
+
+if(VOICE_ENABLE_GTCRN_ONNX)
+    find_path(ONNXRUNTIME_INCLUDE_DIR
+        NAMES onnxruntime_cxx_api.h
+        PATHS "${ONNXRUNTIME_ROOT}/include"
+        NO_DEFAULT_PATH)
+    find_library(ONNXRUNTIME_LIBRARY
+        NAMES onnxruntime
+        PATHS "${ONNXRUNTIME_ROOT}/lib"
+        NO_DEFAULT_PATH)
+
+    if(ONNXRUNTIME_INCLUDE_DIR AND ONNXRUNTIME_LIBRARY)
+        add_library(gtcrn_onnx_enhancer STATIC
+            src/audio/gtcrn_onnx_enhancer.cpp)
+        target_include_directories(gtcrn_onnx_enhancer
+            PUBLIC src
+            PRIVATE "${ONNXRUNTIME_INCLUDE_DIR}")
+        target_link_libraries(gtcrn_onnx_enhancer
+            PUBLIC "${ONNXRUNTIME_LIBRARY}")
+
+        add_executable(gtcrn_onnx_offline_test
+            src/gtcrn_onnx_offline_test.cpp)
+        target_link_libraries(gtcrn_onnx_offline_test
+            PRIVATE gtcrn_onnx_enhancer)
+
+        # Keep the executable runnable without changing PATH manually.
+        add_custom_command(TARGET gtcrn_onnx_offline_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_ROOT}/lib/onnxruntime.dll"
+                "$<TARGET_FILE_DIR:gtcrn_onnx_offline_test>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_ROOT}/lib/onnxruntime_providers_shared.dll"
+                "$<TARGET_FILE_DIR:gtcrn_onnx_offline_test>")
+    else()
+        message(WARNING
+            "ONNX Runtime C++ package was not found at ${ONNXRUNTIME_ROOT}; "
+            "gtcrn_onnx_offline_test will not be built.")
+    endif()
+endif()

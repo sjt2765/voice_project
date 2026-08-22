@@ -33,3 +33,7 @@ experiments/gtcrn/results/*.wav
 
 # Preliminary real-time pacing results created before the timer fix
 experiments/gtcrn/results/realtime_pacing_*_metrics.json
+
+# Local ONNX Runtime C++ binary package
+third_party/onnxruntime-win-x64-*/
+third_party/onnxruntime-win-x64-*.zip

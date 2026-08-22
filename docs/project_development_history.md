@@ -1,9 +1,10 @@
 # 저지연 실시간 음성 강화 프로젝트 개발 기록
 
-- 문서 기준일: 2026-08-13
+- 최초 문서 기준일: 2026-08-13
+- 최종 업데이트: 2026-08-23 02:56:20 KST (UTC+09:00)
 - 프로젝트 경로: `C:\voice_project`
-- 현재 단계: WASAPI 저지연 입출력 구성 및 RNNoise 실시간 통합 검증
-- 다음 주요 단계: 실제 장치 지연 측정, 실시간 안정화, GTCRN 저지연 구조 연구 및 교체
+- 현재 단계: RNNoise 실제 장치 기준선 완료, GTCRN Python/ONNX 스트리밍 검증 완료, GTCRN ONNX C++ 모델 추론 통합 완료
+- 다음 주요 단계: C++ Streaming STFT/ISTFT 동등성 검증, 48↔16 kHz 리샘플링, GTCRN WASAPI 실시간 통합
 
 ## 1. 프로젝트 개요
 
@@ -311,7 +312,19 @@ voice_project/
 ├─ CMakeLists.txt
 ├─ docs/
 │  ├─ project_development_history.md   # 이 문서
-│  └─ rnnoise_experiment.md            # 빌드 및 실험 실행 가이드
+│  ├─ rnnoise_experiment.md            # RNNoise 실험 기록
+│  ├─ gtcrn_experiment.md              # GTCRN Python/ONNX 실험 기록
+│  ├─ gtcrn_cpp_integration_test.md     # GTCRN C++ 통합 테스트 기록
+│  └─ model_choose_reason.md            # GTCRN 모델 선정 근거
+├─ experiments/
+│  └─ gtcrn/
+│     ├─ configs/                       # Offline/Streaming 공통 설정
+│     ├─ gtcrn_baseline_test.py
+│     ├─ gtcrn_baseline_streaming_test.py
+│     ├─ gtcrn_baseline_onnx_streaming_test.py
+│     ├─ gtcrn_onnx_audio_streaming_test.py
+│     ├─ gtcrn_onnx_realtime_pacing_test.py
+│     └─ results/                       # 선별한 지표 JSON과 테스트 입력
 ├─ src/
 │  ├─ main.cpp                         # PortAudio 기본 패스스루
 │  ├─ measure_latency_v1.cpp           # 기본 임펄스 지연 측정
@@ -320,6 +333,7 @@ voice_project/
 │  ├─ realtime_rnnoise_wasapi.cpp      # 실시간 WASAPI + RNNoise
 │  ├─ rnnoise_offline_test.cpp         # RNNoise 오프라인 테스트
 │  ├─ rnnoise_pipeline_test.cpp        # 콜백/프레임 어댑터 테스트
+│  ├─ gtcrn_onnx_offline_test.cpp      # Python/C++ ONNX 프레임 동등성 테스트
 │  └─ audio/
 │     ├─ audio_format.h                # 공통 48kHz/PCM16 형식 및 채널 변환
 │     ├─ fixed_audio_fifo.h
@@ -327,12 +341,15 @@ voice_project/
 │     ├─ framed_rnnoise_processor.cpp
 │     ├─ rnnoise_enhancer.h
 │     ├─ rnnoise_enhancer.cpp
+│     ├─ gtcrn_onnx_enhancer.h         # GTCRN ONNX C++ 인터페이스
+│     ├─ gtcrn_onnx_enhancer.cpp       # ONNX 세션과 상태 캐시 관리
+│     ├─ streaming_stft.h              # 다음 구현 대상
+│     ├─ streaming_stft.cpp            # 다음 구현 대상
 │     └─ wasapi_exclusive_config.h     # 독점 PCM16 채널 조합 검사
 └─ third_party/
-   └─ rnnoise/
-      ├─ VENDORED_VERSION.txt
-      ├─ src/os_support.h               # Windows RNNoise 호환 정의
-      └─ RNNoise v0.2 소스 및 모델 데이터
+   ├─ rnnoise/                          # RNNoise v0.2 vendored 소스
+   ├─ gtcrn/                            # GTCRN Git submodule
+   └─ onnxruntime-win-x64-1.15.1/      # 로컬 C++ 런타임, Git 제외
 ```
 
 ## 6. CMake 빌드 대상
@@ -350,6 +367,8 @@ voice_project/
 | `realtime_rnnoise_wasapi_480` | 480-sample 실시간 RNNoise 실행기 |
 | `realtime_rnnoise_wasapi_128` | 128-sample 실시간 RNNoise 실행기 |
 | `rnnoise_pipeline_test` | 콜백 크기와 처리 모드 조합 검증 |
+| `gtcrn_onnx_enhancer` | GTCRN ONNX Runtime C++ 정적 라이브러리 |
+| `gtcrn_onnx_offline_test` | Python/C++ ONNX 출력 및 상태 캐시 동등성 검증 |
 
 ## 7. 빌드 및 실행 방법
 
@@ -367,6 +386,7 @@ cmake --build build --config Release
 ```powershell
 .\build\Release\rnnoise_offline_test.exe
 .\build\Release\rnnoise_pipeline_test.exe
+.\build\Release\gtcrn_onnx_offline_test.exe --frames 64 --warmup-frames 100 --repetitions 10 --threads 1
 ```
 
 ### 7.3 실시간 비교 실험
@@ -576,16 +596,16 @@ RNNoise와 GTCRN이 동일한 측정 실행기에서 raw/framed/model 모드로 
 
 ## 13. 다음 작업 우선순위
 
-1. 헤드폰을 사용하여 480-sample raw, framed, rnnoise 모드를 각각 실행한다.
-2. 같은 장치에서 128-sample 세 모드를 실행하고 PortAudio 상태 플래그와 FIFO 오류를 확인한다.
-3. 각 실행의 입력·출력 지연, CPU load, P99 및 최대 처리 시간을 표로 기록한다.
-4. 30분 이상의 장시간 실행으로 clock drift와 간헐적 dropout을 확인한다.
-5. 물리적 루프백으로 raw와 framed 경로의 엔드투엔드 지연을 측정한다.
-6. RNNoise 경로에서는 임펄스 대신 상관 기반 테스트 신호를 추가한다.
-7. MSVC RNNoise SIMD 최적화를 조사하고 최적화 전후 P99와 최대 추론 시간을 비교한다.
-8. 안정성 결과에 따라 콜백 내 추론 유지 또는 worker thread 구조를 결정한다.
-9. GTCRN 원본 모델의 재현 가능한 Python 환경을 별도 가상환경으로 구성한다.
-10. GTCRN의 알고리즘 지연과 상태 구조를 분석한 뒤 저지연 causal 버전을 설계한다.
+1. `streaming_stft.h/.cpp`를 구현하고 Python의 causal Streaming STFT/ISTFT와 원소 단위로 비교한다.
+2. C++ Streaming STFT → `GtcrnOnnxEnhancer` → Streaming ISTFT를 연결하고 Python enhanced waveform과 비교한다.
+3. 실제 장치 형식을 유지하기 위해 48 kHz↔16 kHz 실시간 리샘플러를 추가하고 필터 지연과 처리시간을 측정한다.
+4. 48 kHz, stereo, PCM16, 128-sample callback을 모사하는 FIFO 파이프라인 테스트를 작성한다.
+5. ONNX 추론을 오디오 콜백이 아닌 worker thread에서 실행하는 `realtime_gtcrn_wasapi`를 구현한다.
+6. 실제 장치에서 30초, 120초, 10분 1회, 10분 연속 5회 안정성 테스트를 수행한다.
+7. deadline을 초과한 프레임의 callback jitter, queue wait, ONNX 및 전체 처리시간을 한 레코드로 저장한다.
+8. 물리적 루프백 또는 외부 오디오 인터페이스로 전체 경로의 엔드투엔드 지연을 측정한다.
+9. 16 ms hop과 32 ms window를 축소한 저지연 frontend를 설계하고 필요 시 GTCRN을 재학습한다.
+10. RNNoise와 GTCRN을 동일한 장치·입력·지연 조건에서 음질과 안정성 기준으로 비교한다.
 
 ## 14. 단계별 완료 기준
 
@@ -608,8 +628,183 @@ RNNoise와 GTCRN이 동일한 측정 실행기에서 raw/framed/model 모드로 
 
 ## 15. 현재 상태 요약
 
-현재 프로젝트는 단순 PortAudio 패스스루에서 시작해 임펄스 기반 지연 측정, WASAPI 전환, 독점·이벤트 모드 최적화, RNNoise 소스 통합, 고정 크기 FIFO 기반 프레임 어댑터, 실시간 실행기, 오프라인 테스트까지 구현된 상태다.
+현재 프로젝트는 PortAudio/WASAPI 기반 48 kHz, stereo, PCM16 입출력과 RNNoise 기준선 통합을 완료했다. 128-sample callback에서 raw, framed, rnnoise 모드를 실제 장치로 실행했고, 120초 동안 PortAudio와 내부 FIFO 오류 없이 동작했다. RNNoise P99는 0.4449 ms, 최대값은 1.2706 ms로 2.6667 ms callback 예산 안에 들어왔다.
 
-코드 수준의 자동 테스트와 Release 빌드는 성공했으며, 128 및 480 samples 콜백 시뮬레이션에서도 FIFO 오류 없이 동작했다. 다음 핵심 작업은 실제 장치에서 세 모드를 비교하여 오디오 API 지연, 480-sample 프레임 지연, RNNoise 처리 비용을 분리하고 장시간 안정성을 확인하는 것이다.
+GTCRN은 재현 가능한 Conda 환경에서 Offline, PyTorch 상태 캐시 Streaming, ONNX 모델 Streaming, 파형 블록 Streaming STFT→ONNX→ISTFT, 고해상도 타이머 기반 real-time pacing까지 검증했다. ONNX 파형 Streaming은 전체 평균 1.1042 ms, P99 1.7972 ms였고 6,110프레임에서 deadline miss가 없었다. 10분 연속 5회 pacing에서는 4회 PASS, 1회 FAIL을 기록했으며, 총 187,500프레임 중 deadline miss 2회와 playback underflow 1회가 발생했다.
 
-RNNoise는 시스템 통합과 측정 체계를 완성하기 위한 기준선이며, 최종 연구 방향은 GTCRN을 짧은 프레임과 causal 상태 유지 구조로 최적화한 뒤 동일 파이프라인에서 교체·비교하는 것이다.
+GTCRN ONNX C++ 통합에서는 Python과 동일한 611개 스펙트럼 프레임을 10회 처리했다. C++ 평균 추론시간은 1.0153 ms, P99는 1.2831 ms, 최대값은 1.8558 ms였으며 deadline miss는 0/6,110이었다. 모든 출력 프레임과 최종 `conv_cache`, `tra_cache`, `inter_cache`가 Python 결과와 오차 0으로 일치했다.
+
+현재 C++에서는 모델 추론 계층까지 검증됐지만 Streaming STFT/ISTFT, 48↔16 kHz 리샘플링, worker thread, WASAPI 실제 GTCRN 경로는 아직 구현되지 않았다. 또한 현재 GTCRN은 16 ms hop과 32 ms window를 사용하므로 추론시간이 짧더라도 이 설정 그대로는 10 ms 이하 엔드투엔드 목표를 충족할 수 없다.
+
+## 16. 2026-08-14 이후 주요 개발 업데이트
+
+- 업데이트 작성 시각: 2026-08-23 02:56:20 KST (UTC+09:00)
+
+### 16.1 실제 장치 형식 통일과 RNNoise 검증
+
+초기 WASAPI 독점 스트림은 48 kHz mono float 형식을 요청했지만 Realtek 장치가 해당 조합을 지원하지 않아 `Invalid sample rate` 오류가 발생했다. 장치 제어판에서 확인한 실제 형식에 맞춰 프로젝트의 입출력 경로를 다음과 같이 통일했다.
+
+| 구간 | 형식 |
+|---|---|
+| WASAPI 장치 입출력 | 48 kHz, stereo, signed 16-bit PCM |
+| RNNoise 내부 처리 | 48 kHz, mono float |
+| 입력 변환 | stereo PCM16을 mono float로 downmix |
+| 출력 변환 | 처리된 mono float를 stereo PCM16으로 복제 |
+
+실제 장치에서 480-sample callback을 사용해 raw, framed, rnnoise 모드를 각각 10초 실행했다. 모든 모드에서 PortAudio 입력·출력 오류와 내부 FIFO 오류가 0회였다. RNNoise 평균 처리시간은 0.345932 ms, P99는 0.5365 ms, 최대값은 1.2095 ms였다.
+
+이후 callback 크기를 128 samples, 약 2.6667 ms로 줄여 동일한 모드를 실행했다. 10초 RNNoise 결과는 P99 0.4632 ms, 최대 0.7437 ms였으며 장치 및 FIFO 오류가 없었다.
+
+128-sample 설정의 120초 안정성 테스트에서도 raw, framed, rnnoise 모드가 모두 완료됐다. RNNoise 결과는 다음과 같다.
+
+| 항목 | 결과 |
+|---|---:|
+| 평균 | 0.333984 ms |
+| P50 | 0.323900 ms |
+| P95 | 0.364500 ms |
+| P99 | 0.444900 ms |
+| 최대 | 1.270600 ms |
+| PortAudio 입력·출력 오류 | 0 / 0 |
+| 내부 FIFO overflow/underflow | 0 / 0 |
+
+최대 처리시간은 2.6667 ms callback 예산의 약 47.6%였으며, 120초 동안 지속적인 성능 저하나 FIFO 누적은 관측되지 않았다. 다만 PortAudio가 보고한 입력·출력 지연의 단순 합은 약 45.3333 ms로, 모델 연산보다 장치·드라이버 버퍼가 더 큰 병목이었다. 이 값은 물리적으로 측정한 왕복 지연은 아니다.
+
+### 16.2 GTCRN 선정과 재현 환경 구성
+
+RNNoise를 시스템 기준선으로 유지하면서 최종 음질 향상 후보로 GTCRN을 선정했다. 선정 근거는 다음과 같다.
+
+- 공식 구현과 사전 학습 체크포인트를 재현할 수 있다.
+- 파라미터 수가 48,245개로 작다.
+- convolution, TRA, inter-RNN 상태를 캐시하는 causal streaming 구조를 제공한다.
+- ONNX 모델이 제공되어 C++ 배포 경로를 구성할 수 있다.
+- RNNoise보다 복잡한 음성 강화 모델을 사용하면서도 단일 프레임 실시간 처리 가능성을 검토할 수 있다.
+
+Windows에서 다음 Conda 환경을 구성했다.
+
+| 항목 | 버전 |
+|---|---|
+| Conda 환경 | `gtcrn-repro-clean` |
+| Python | 3.10.20 |
+| NumPy | 1.24.4 |
+| PyTorch | 1.11.0+cu113 |
+| CUDA Runtime | 11.3 |
+| GPU | NVIDIA GeForce RTX 3060 Laptop GPU |
+| ONNX Runtime | 1.15.1 CPU |
+| GTCRN commit | `502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73` |
+
+NumPy 2.x와 PyTorch 1.11의 ABI 충돌을 해결하기 위해 NumPy를 1.24.4로 고정했다. GTCRN 소스는 `third_party/gtcrn` Git submodule로 연결하고 실험 코드는 `experiments/gtcrn`에 분리했다.
+
+### 16.3 GTCRN Offline 및 PyTorch Streaming 기준선
+
+약 9.768875초 길이의 `baseline_mix.wav`를 이용해 Offline CPU/CUDA 기준선을 측정했다.
+
+| 구분 | CPU | CUDA |
+|---|---:|---:|
+| 전체 처리 평균 | 294.072 ms | 71.981 ms |
+| RTF | 0.030103 | 0.007368 |
+
+전체 음원을 한 번에 처리하는 Offline 환경에서는 CUDA가 CPU보다 약 4.09배 빨랐다. 그러나 이 결과는 여러 시간 프레임을 한 번에 처리한 처리량이며 단일 프레임 실시간 지연을 의미하지 않는다.
+
+상태 캐시를 유지하는 PyTorch Streaming에서는 611프레임을 10회 반복해 총 6,110프레임을 측정했다.
+
+| 장치 | 평균 | P99 | 최대 | Deadline miss |
+|---|---:|---:|---:|---:|
+| CPU | 8.109 ms | 11.535 ms | 31.625 ms | 12 / 6,110 |
+| CUDA | 8.379 ms | 12.596 ms | 22.711 ms | 10 / 6,110 |
+
+두 환경 모두 P99는 16 ms hop budget 안에 있었지만 드문 deadline miss가 발생했다. 작은 프레임을 하나씩 처리할 때는 GPU의 전송 및 kernel 실행 오버헤드 때문에 CPU가 평균과 P99에서 더 빨랐다. 따라서 초기 실시간 배포 기준은 ONNX Runtime CPU로 결정했다.
+
+동일한 Streaming 체크포인트를 사용한 전체 스펙트럼 처리와 프레임별 상태 캐시 처리 결과는 설정된 허용 오차 안에서 일치했다. 이를 통해 causal 상태 전달 구조가 정상임을 확인했다.
+
+### 16.4 ONNX 파형 블록 Streaming 검증
+
+`gtcrn_onnx_audio_streaming_test.py`에서 WAV 입력을 256 samples씩 공급하고 다음 전체 경로를 구현했다.
+
+```text
+16 kHz mono waveform block
+  → causal Streaming STFT
+  → ONNX Runtime GTCRN
+  → Streaming ISTFT와 overlap-add
+  → enhanced waveform block
+```
+
+611개 블록을 10회 반복한 결과는 다음과 같다.
+
+| 처리 구간 | 평균 |
+|---|---:|
+| 입력 버퍼 | 0.0015 ms |
+| Streaming STFT | 0.0117 ms |
+| ONNX GTCRN | 1.0495 ms |
+| Streaming ISTFT | 0.0399 ms |
+| 전체 프레임 | 1.1042 ms |
+
+| 전체 평균 | P50 | P95 | P99 | 최대 | Deadline miss |
+|---:|---:|---:|---:|---:|---:|
+| 1.1042 ms | 1.0661 ms | 1.2454 ms | 1.7972 ms | 2.1452 ms | 0 / 6,110 |
+
+Causal Streaming STFT와 batch `center=false` 기준의 최대 오차는 `3.8146973e-06`, identity STFT/ISTFT 파형 최대 오차는 `5.9604645e-08`이었다. 출력 길이와 유한값 검사도 통과했다.
+
+### 16.5 Real-time pacing 및 장시간 안정성
+
+파일을 가능한 빠르게 처리하는 테스트와 실제 시간 간격을 모사하는 테스트를 분리하기 위해 producer-worker 구조의 `gtcrn_onnx_realtime_pacing_test.py`를 구현했다. Windows 기본 `time.sleep`의 큰 scheduling jitter 문제를 해결하기 위해 고해상도 Waitable Timer와 절대 예정 시각 기반 pacing을 적용했다.
+
+30초 1회 테스트는 1,875프레임을 모두 처리했으며 worker 전체 P99 2.9246 ms, 최대 4.2434 ms, deadline miss와 playback underflow 0회로 통과했다.
+
+10분 단독 테스트도 37,500프레임을 모두 처리했고 worker 전체 P99 3.8985 ms, 최대 6.6698 ms, deadline miss와 underflow 0회로 통과했다.
+
+10분 연속 5회 결과는 다음과 같다.
+
+| 항목 | 결과 |
+|---|---:|
+| 총 처리 프레임 | 187,500 |
+| PASS | 4 / 5회 |
+| Worker 평균의 5회 평균 | 1.5101 ms |
+| Worker P99 범위 | 4.3834~4.5385 ms |
+| 전체 Worker 최대 | 17.6548 ms |
+| Deadline miss | 2 / 187,500, 약 0.001067% |
+| Playback underflow | 1 / 187,500, 약 0.000533% |
+| Input/Output queue overflow | 0 / 0 |
+
+실패한 한 회차에서는 callback jitter 최대 12.8274 ms, ONNX 추론 최대 17.2923 ms, worker 전체 최대 17.6548 ms가 같은 구간에서 발생했다. 평균과 P99 처리량은 충분하지만 Windows/Python scheduling 또는 순간적인 시스템 선점에 의한 희귀 outlier가 남아 있어 hard real-time 안정성이 입증된 상태는 아니다.
+
+### 16.6 GTCRN ONNX C++ 추론 통합
+
+Python에서 검증한 ONNX 모델을 C++로 옮기기 위해 다음 구성요소를 추가했다.
+
+- `GtcrnOnnxEnhancer`: ONNX 세션, 모델 계약, 입력 프레임 및 상태 캐시 관리
+- `gtcrn_onnx_offline_test`: 워밍업, 반복 추론, 백분위수, deadline 및 Python 기준 데이터 비교
+- CMake의 `gtcrn_onnx_enhancer`와 `gtcrn_onnx_offline_test` 대상
+- 공식 ONNX Runtime 1.15.1 Windows x64 C++ 패키지 연결
+
+네이티브 ONNX Runtime 패키지는 로컬 빌드 의존성이므로 `.gitignore`에서 제외했다. CMake는 기본 경로 외에 `ONNXRUNTIME_ROOT`를 지정할 수 있으며 실행 파일 옆으로 필요한 DLL을 자동 복사한다.
+
+Python에서 생성한 동일한 611개 스펙트럼 프레임과 최종 기준 캐시를 사용한 C++ 결과는 다음과 같다.
+
+| 항목 | 결과 |
+|---|---:|
+| 반복 횟수 | 10 |
+| 총 측정 프레임 | 6,110 |
+| 평균 | 1.0153 ms |
+| P50 | 0.9963 ms |
+| P95 | 1.1173 ms |
+| P99 | 1.2831 ms |
+| 최대 | 1.8558 ms |
+| RTF | 0.0635 |
+| Deadline miss | 0 / 6,110 |
+| Python/C++ 최대·평균·RMS 오차 | 0 / 0 / 0 |
+| 출력 및 캐시 유한값 검사 | 통과 |
+| 최종 결과 | PASS |
+
+비교에는 모든 GTCRN 출력 스펙트럼과 마지막 프레임 처리 후의 `conv_cache`, `tra_cache`, `inter_cache`가 포함됐다. 오차가 모두 0이므로 C++의 입력 배열 순서, 복소수 표현, 캐시 초기화 및 프레임 간 상태 전달이 Python ONNX 구현과 동일함을 확인했다.
+
+전체 Release 빌드와 기존 `rnnoise_offline_test`, `rnnoise_pipeline_test`도 다시 실행해 모두 통과했다. 따라서 GTCRN CMake 대상 추가가 기존 RNNoise 빌드와 테스트를 손상하지 않았다.
+
+### 16.7 현재 남아 있는 핵심 과제
+
+1. C++ `streaming_stft.h/.cpp`는 아직 구현 전이다.
+2. C++에서 파형 입력부터 enhanced waveform 출력까지의 전체 경로가 아직 연결되지 않았다.
+3. 실제 장치 48 kHz와 모델 16 kHz 사이의 리샘플러가 필요하다.
+4. GTCRN 추론을 callback 밖의 worker thread로 분리한 실제 WASAPI 실행기가 필요하다.
+5. 실제 마이크 입력과 헤드폰 출력 사이의 물리적 왕복 지연이 측정되지 않았다.
+6. 현재 16 ms hop, 32 ms window 설정은 10 ms 이하 엔드투엔드 목표와 구조적으로 맞지 않는다.
+7. 저지연 frontend로 변경할 경우 재구성 정확성, 음질 저하 및 모델 재학습 필요성을 검증해야 한다.
