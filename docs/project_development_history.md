@@ -1,10 +1,10 @@
 # 저지연 실시간 음성 강화 프로젝트 개발 기록
 
 - 최초 문서 기준일: 2026-08-13
-- 최종 업데이트: 2026-08-23 02:56:20 KST (UTC+09:00)
+- 최종 업데이트: 2026-08-23 18:24:15 KST (UTC+09:00)
 - 프로젝트 경로: `C:\voice_project`
-- 현재 단계: RNNoise 실제 장치 기준선 완료, GTCRN Python/ONNX 스트리밍 검증 완료, GTCRN ONNX C++ 모델 추론 통합 완료
-- 다음 주요 단계: C++ Streaming STFT/ISTFT 동등성 검증, 48↔16 kHz 리샘플링, GTCRN WASAPI 실시간 통합
+- 현재 단계: RNNoise 실제 장치 기준선 완료, GTCRN C++ 동기식 전체 스트리밍 경로 완료, callback/worker 분리용 SPSC block queue 검증 완료
+- 다음 주요 단계: SPSC queue를 사용한 비동기 GTCRN worker 파이프라인, 실제 시간 pacing, GTCRN WASAPI 실시간 통합
 
 ## 1. 프로젝트 개요
 
@@ -596,16 +596,25 @@ RNNoise와 GTCRN이 동일한 측정 실행기에서 raw/framed/model 모드로 
 
 ## 13. 다음 작업 우선순위
 
-1. `streaming_stft.h/.cpp`를 구현하고 Python의 causal Streaming STFT/ISTFT와 원소 단위로 비교한다.
-2. C++ Streaming STFT → `GtcrnOnnxEnhancer` → Streaming ISTFT를 연결하고 Python enhanced waveform과 비교한다.
-3. 실제 장치 형식을 유지하기 위해 48 kHz↔16 kHz 실시간 리샘플러를 추가하고 필터 지연과 처리시간을 측정한다.
-4. 48 kHz, stereo, PCM16, 128-sample callback을 모사하는 FIFO 파이프라인 테스트를 작성한다.
-5. ONNX 추론을 오디오 콜백이 아닌 worker thread에서 실행하는 `realtime_gtcrn_wasapi`를 구현한다.
-6. 실제 장치에서 30초, 120초, 10분 1회, 10분 연속 5회 안정성 테스트를 수행한다.
-7. deadline을 초과한 프레임의 callback jitter, queue wait, ONNX 및 전체 처리시간을 한 레코드로 저장한다.
-8. 물리적 루프백 또는 외부 오디오 인터페이스로 전체 경로의 엔드투엔드 지연을 측정한다.
-9. 16 ms hop과 32 ms window를 축소한 저지연 frontend를 설계하고 필요 시 GTCRN을 재학습한다.
-10. RNNoise와 GTCRN을 동일한 장치·입력·지연 조건에서 음질과 안정성 기준으로 비교한다.
+완료된 기반 작업은 다음과 같다.
+
+1. C++ causal Streaming STFT/ISTFT 및 Python 동등성 검증
+2. C++ Streaming STFT → `GtcrnOnnxEnhancer` → Streaming ISTFT 연결
+3. 48 kHz↔16 kHz 고정 3:1 Streaming 리샘플러와 필터 특성 검증
+4. 128-sample callback을 모사하는 동기식 전체 GTCRN 파이프라인 검증
+5. Callback/worker thread 연결용 lock-free SPSC audio block queue와 동시성 검증
+
+현재 시점의 작업 우선순위는 다음과 같다.
+
+1. 두 SPSC queue와 GTCRN worker의 시작·정지·reset을 관리하는 비동기 processor를 구현한다.
+2. 2.6667 ms 주기로 input callback을 공급하고 output queue를 소비하는 실제 시간 pacing 테스트를 작성한다.
+3. Queue overflow/underflow, 수위, worker 처리시간, callback jitter와 deadline miss를 함께 기록한다.
+4. WASAPI 독점·이벤트 모드 실행기에 비동기 GTCRN 경로를 연결한다.
+5. 실제 장치에서 30초, 120초, 10분 1회, 10분 연속 5회 안정성 테스트를 수행한다.
+6. 16 ms hop과 32 ms window를 축소한 저지연 frontend를 설계하고 필요 시 GTCRN을 재학습한다.
+7. RNNoise와 GTCRN을 동일한 장치·입력·지연 조건에서 음질과 안정성 기준으로 비교한다.
+
+물리적 루프백 기반 엔드투엔드 지연 측정은 현재 구현 순서에서 제외했으며, 적절한 입출력 연결 환경이 준비된 뒤 별도 단계로 수행한다.
 
 ## 14. 단계별 완료 기준
 
@@ -634,7 +643,7 @@ GTCRN은 재현 가능한 Conda 환경에서 Offline, PyTorch 상태 캐시 Stre
 
 GTCRN ONNX C++ 통합에서는 Python과 동일한 611개 스펙트럼 프레임을 10회 처리했다. C++ 평균 추론시간은 1.0153 ms, P99는 1.2831 ms, 최대값은 1.8558 ms였으며 deadline miss는 0/6,110이었다. 모든 출력 프레임과 최종 `conv_cache`, `tra_cache`, `inter_cache`가 Python 결과와 오차 0으로 일치했다.
 
-현재 C++에서는 모델 추론 계층까지 검증됐지만 Streaming STFT/ISTFT, 48↔16 kHz 리샘플링, worker thread, WASAPI 실제 GTCRN 경로는 아직 구현되지 않았다. 또한 현재 GTCRN은 16 ms hop과 32 ms window를 사용하므로 추론시간이 짧더라도 이 설정 그대로는 10 ms 이하 엔드투엔드 목표를 충족할 수 없다.
+현재 C++에서는 Streaming STFT/ISTFT, 48↔16 kHz 리샘플링, ONNX GTCRN과 48 kHz 파형 입출력을 잇는 동기식 전체 경로까지 검증했다. 실제 음성 10회 반복에서 full callback P99는 1.1426 ms였지만 최대 3.0549 ms와 deadline miss 1/36,640이 관찰되었다. 따라서 ONNX 추론을 callback 밖으로 옮기기 위한 lock-free SPSC block queue를 구현하고 100만 block 동시 전송 무결성까지 확인했다. 아직 남은 핵심 시스템 작업은 이 queue를 실제 GTCRN worker와 결합하고 pacing 및 WASAPI 장치 환경에서 안정성을 검증하는 것이다. 또한 현재 GTCRN은 16 ms hop과 32 ms window를 사용하므로 추론시간이 짧더라도 이 설정 그대로는 10 ms 이하 엔드투엔드 목표를 충족할 수 없다.
 
 ## 16. 2026-08-14 이후 주요 개발 업데이트
 
@@ -801,10 +810,110 @@ Python에서 생성한 동일한 611개 스펙트럼 프레임과 최종 기준 
 
 ### 16.7 현재 남아 있는 핵심 과제
 
-1. C++ `streaming_stft.h/.cpp`는 아직 구현 전이다.
-2. C++에서 파형 입력부터 enhanced waveform 출력까지의 전체 경로가 아직 연결되지 않았다.
-3. 실제 장치 48 kHz와 모델 16 kHz 사이의 리샘플러가 필요하다.
-4. GTCRN 추론을 callback 밖의 worker thread로 분리한 실제 WASAPI 실행기가 필요하다.
-5. 실제 마이크 입력과 헤드폰 출력 사이의 물리적 왕복 지연이 측정되지 않았다.
-6. 현재 16 ms hop, 32 ms window 설정은 10 ms 이하 엔드투엔드 목표와 구조적으로 맞지 않는다.
-7. 저지연 frontend로 변경할 경우 재구성 정확성, 음질 저하 및 모델 재학습 필요성을 검증해야 한다.
+이 절은 2026-08-23 02:56:20 시점에 작성되었으며, 당시 남아 있던 Streaming STFT/ISTFT, 리샘플러와 파형 전체 경로는 이후 구현 및 검증을 완료했다. 최신 상태와 남은 과제는 아래 17절을 기준으로 한다.
+
+## 17. GTCRN C++ 전체 스트리밍 경로 및 SPSC 기반 작업 업데이트
+
+- 업데이트 작성 시각: 2026-08-23 18:24:15 KST (UTC+09:00)
+
+### 17.1 C++ Streaming STFT/ISTFT 검증
+
+16 kHz, FFT 512, hop 256, sqrt-Hann 조건의 causal Streaming STFT/ISTFT를 C++로 구현하고 Python 기준 데이터와 비교했다. 611프레임을 10회 반복한 결과 production pipeline P99는 1.1664 ms, 최대값은 1.8269 ms였고 deadline miss는 0/6,110이었다.
+
+| 비교 항목 | 최대 오차 |
+|---|---:|
+| Python/C++ STFT | `1.90734863e-06` |
+| Python/C++ identity waveform | `8.94069672e-08` |
+| Python/C++ enhanced waveform | `8.94069672e-08` |
+| Reset 재현성 | `0` |
+
+모든 값이 설정한 허용 오차 안에 들어왔으며 C++ frontend, ONNX 상태 전달 및 overlap-add가 Python 파형 Streaming 구현과 동등함을 확인했다.
+
+### 17.2 48 kHz↔16 kHz Streaming 리샘플러
+
+장치의 48 kHz 오디오와 GTCRN의 16 kHz 입력을 연결하기 위해 127-tap Blackman-windowed sinc 기반 고정 3:1 Streaming 리샘플러를 구현했다. 128-frame callback 입력은 43/43/42개의 16 kHz sample 생성 패턴을 반복한다.
+
+| 항목 | 결과 |
+|---|---:|
+| 입력/다운샘플/왕복 sample | 96,000 / 32,000 / 96,000 |
+| 방향별 FIR 지연 | 1.3125 ms |
+| 10 kHz stopband gain | -81.9413 dB |
+| 왕복 RMS 오차 | `1.45799738e-04` |
+| 리샘플링 P99 | 0.0211 ms |
+| Deadline miss | 0 / 7,500 |
+
+Block 연속성, backpressure, reset, impulse latency, DC gain, 통과대역·저지대역과 유한값 검사가 모두 통과했다.
+
+### 17.3 실제 음성 기반 동기식 전체 GTCRN 파이프라인
+
+`GtcrnStreamingPipeline`에서 다음 경로를 하나의 C++ 상태 유지형 처리기로 연결했다.
+
+```text
+48 kHz mono float callback block
+  → 48/16 kHz Streaming downsampler
+  → 256-sample model FIFO
+  → causal Streaming STFT
+  → GTCRN ONNX Runtime CPU
+  → Streaming ISTFT
+  → 16/48 kHz Streaming upsampler
+  → 48 kHz output FIFO
+```
+
+실제 음성을 변환한 `baseline_mix_48k_mono_float32.bin`을 128-sample callback 단위로 공급했다. 1회 실행에서는 deadline miss가 없었고, 10회 reset 반복에서는 다음 결과를 얻었다.
+
+| 항목 | 10회 결과 |
+|---|---:|
+| 측정 callback | 36,640 |
+| 처리 GTCRN frame | 6,100 |
+| FIFO overflow/underflow | 0 / 0 |
+| Reset 최대 오차 | 0 |
+| ONNX P99 / 최대 | 1.2355 / 2.9715 ms |
+| Full callback P99 / 최대 | 1.1426 / 3.0549 ms |
+| Deadline miss | 1 / 36,640, 약 0.0027% |
+
+파형 구조, sample 수, startup silence, identity round-trip, reset 재현성, GTCRN 출력 변화 및 유한값 검사가 모두 통과했다. 다만 드문 ONNX outlier가 2.6667 ms callback budget을 한 번 초과했기 때문에 동기식 구조는 기준선으로만 유지하고 callback/worker 분리 구조로 진행한다.
+
+### 17.4 Lock-free SPSC audio block queue 구현 및 검증
+
+`src/audio/spsc_audio_block_queue.h`에 고정 크기 header-only `SpscAudioBlockQueue<BlockFrames, CapacityBlocks>`를 구현했다. 현재 실시간 기본 형식은 128 samples × 16 blocks이며 48 kHz 기준 최대 42.6667 ms의 block 데이터를 보관할 수 있다.
+
+주요 설계 조건은 다음과 같다.
+
+- producer 한 개와 consumer 한 개만 접근하는 SPSC 계약
+- mutex, condition variable와 처리 중 동적 메모리 할당 없음
+- full/empty에서 대기하지 않고 즉시 `false` 반환
+- 단조 증가 read/write position과 전체 16개 slot 사용
+- acquire/release memory ordering으로 slot publish와 재사용 동기화
+- read/write atomic을 별도 64-byte cache line에 배치해 false sharing 완화
+- `tryPush`, `tryPop`, `tryPushSilence`, `tryDiscard`, 상태 snapshot 및 `clear` 제공
+- `clear`는 producer와 consumer가 모두 정지한 control 구간에서만 호출
+
+`spsc_audio_block_queue_test.cpp`는 초기 상태, nullptr, full, FIFO, ring wrap-around, silence, discard, clear/reuse와 실제 두 thread 동시 전송을 검사한다. Release 빌드에서 100만 block을 추가 검증한 결과는 다음과 같다.
+
+| 항목 | 결과 |
+|---|---:|
+| Block 형식 | 128 float samples |
+| Queue 용량 | 16 blocks / 2,048 samples |
+| 동시 전송 | 1,000,000 blocks / 128,000,000 samples |
+| Producer/consumer position | 1,000,000 / 1,000,000 |
+| 종료 시 queue 크기 | 0 |
+| 관측 최대 수위 | 16 / 16 blocks |
+| 데이터 mismatch | 0 |
+| Timeout | 0 |
+| 테스트 소요시간 | 301.678 ms |
+| 최종 판정 | PASS |
+
+Producer full retry 389,668회와 consumer empty retry 8,101회는 non-blocking queue에서 두 thread의 순간 속도 차이로 발생한 정상 재시도이며 데이터 손실이나 overflow/underflow를 의미하지 않는다. 최대 수위가 16에 도달한 상태에서도 기존 block이 덮어써지지 않았고 모든 sample이 정확한 순서로 전달되었다.
+
+### 17.5 현재 상태와 바로 다음 단계
+
+현재까지 callback/worker 분리에 필요한 queue primitive 자체는 검증됐다. 아직 queue와 `GtcrnStreamingPipeline`을 실제 별도 thread로 연결한 것은 아니다. 바로 다음 작업은 다음과 같다.
+
+1. 48 kHz input/output SPSC queue 두 개와 `GtcrnStreamingPipeline`을 소유하는 비동기 processor를 구현한다.
+2. Control thread에서 worker 생성·정지·join·reset 순서를 명확히 관리한다.
+3. Output queue에 초기 safety block을 넣고 underflow 시 silence를 출력하는 정책을 구현한다.
+4. 2.6667 ms 실제 시간 pacing에서 queue 수위, overflow/underflow, worker 처리시간과 callback deadline을 검증한다.
+5. Pacing 검증 후 WASAPI 독점·이벤트 모드의 실제 입력 callback과 출력 경로에 연결한다.
+6. 30초, 120초, 10분 안정성 테스트 후 16 ms hop 축소 및 모델 재학습 단계로 진행한다.
+
+물리적 왕복 지연 측정은 현재 단계에서 수행하지 않으며, 장치 연결 환경이 준비된 뒤 별도로 진행한다.

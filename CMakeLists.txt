@@ -102,6 +102,37 @@ target_link_libraries(realtime_rnnoise_wasapi_128 PRIVATE rnnoise_realtime_suppo
 add_executable(rnnoise_pipeline_test src/rnnoise_pipeline_test.cpp)
 target_link_libraries(rnnoise_pipeline_test PRIVATE rnnoise_realtime_support)
 
+# GTCRN의 16kHz/512 FFT/256 hop causal Streaming STFT와 ISTFT frontend.
+# ONNX Runtime에 의존하지 않으므로 frontend 수치 검증을 별도로 수행할 수 있다.
+add_library(gtcrn_streaming_stft STATIC
+    src/audio/streaming_stft.cpp
+)
+target_include_directories(gtcrn_streaming_stft PUBLIC src)
+
+# 48 kHz 오디오 장치와 16 kHz GTCRN 사이의 고정 3:1 streaming
+# resampler. 외부 DSP 라이브러리 없이 고정 크기 FIR/polyphase 구조를
+# 사용하며, process 함수에서는 동적 메모리를 할당하지 않는다.
+add_library(gtcrn_streaming_resampler STATIC
+    src/audio/streaming_resampler.cpp
+)
+target_include_directories(gtcrn_streaming_resampler PUBLIC src)
+
+# 장치를 열지 않고 3:1 sample 수, block 연속성, 주파수 응답, FIR 지연,
+# backpressure, reset 재현성과 callback 처리시간을 검증한다.
+add_executable(gtcrn_streaming_resampler_test
+    src/gtcrn_streaming_resampler_test.cpp
+)
+target_link_libraries(gtcrn_streaming_resampler_test PRIVATE
+    gtcrn_streaming_resampler
+)
+
+# 오디오 callback thread와 GTCRN worker thread 사이에서 사용할 header-only
+# lock-free SPSC block queue의 경계 조건, FIFO 순서와 동시 접근 무결성을 검증한다.
+add_executable(spsc_audio_block_queue_test
+    src/spsc_audio_block_queue_test.cpp
+)
+target_include_directories(spsc_audio_block_queue_test PRIVATE src)
+
 # -----------------------------------------------------------------------------
 # GTCRN ONNX Runtime C++ baseline
 #
@@ -133,10 +164,33 @@ if(VOICE_ENABLE_GTCRN_ONNX)
         target_link_libraries(gtcrn_onnx_enhancer
             PUBLIC "${ONNXRUNTIME_LIBRARY}")
 
+        # 48 kHz mono callback block과 16 kHz GTCRN 사이의 전체 동기식
+        # FIFO/STFT/ONNX/ISTFT 파이프라인 기준 구현이다.
+        add_library(gtcrn_streaming_pipeline STATIC
+            src/audio/gtcrn_streaming_pipeline.cpp)
+        target_include_directories(gtcrn_streaming_pipeline PUBLIC src)
+        target_link_libraries(gtcrn_streaming_pipeline PUBLIC
+            gtcrn_streaming_resampler
+            gtcrn_streaming_stft
+            gtcrn_onnx_enhancer)
+
+        # 실제 장치 없이 resample/identity/enhance 세 모드의 전체 FIFO
+        # 파이프라인 구조, 수치 결과와 callback 처리시간을 검증한다.
+        add_executable(gtcrn_streaming_pipeline_test
+            src/gtcrn_streaming_pipeline_test.cpp)
+        target_link_libraries(gtcrn_streaming_pipeline_test PRIVATE
+            gtcrn_streaming_pipeline)
+
         add_executable(gtcrn_onnx_offline_test
             src/gtcrn_onnx_offline_test.cpp)
         target_link_libraries(gtcrn_onnx_offline_test
             PRIVATE gtcrn_onnx_enhancer)
+
+        add_executable(gtcrn_streaming_stft_test
+            src/gtcrn_streaming_stft_test.cpp)
+        target_link_libraries(gtcrn_streaming_stft_test PRIVATE
+            gtcrn_streaming_stft
+            gtcrn_onnx_enhancer)
 
         # Keep the executable runnable without changing PATH manually.
         add_custom_command(TARGET gtcrn_onnx_offline_test POST_BUILD
@@ -146,6 +200,22 @@ if(VOICE_ENABLE_GTCRN_ONNX)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${ONNXRUNTIME_ROOT}/lib/onnxruntime_providers_shared.dll"
                 "$<TARGET_FILE_DIR:gtcrn_onnx_offline_test>")
+
+        add_custom_command(TARGET gtcrn_streaming_stft_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_ROOT}/lib/onnxruntime.dll"
+                "$<TARGET_FILE_DIR:gtcrn_streaming_stft_test>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_ROOT}/lib/onnxruntime_providers_shared.dll"
+                "$<TARGET_FILE_DIR:gtcrn_streaming_stft_test>")
+
+        add_custom_command(TARGET gtcrn_streaming_pipeline_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_ROOT}/lib/onnxruntime.dll"
+                "$<TARGET_FILE_DIR:gtcrn_streaming_pipeline_test>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ONNXRUNTIME_ROOT}/lib/onnxruntime_providers_shared.dll"
+                "$<TARGET_FILE_DIR:gtcrn_streaming_pipeline_test>")
     else()
         message(WARNING
             "ONNX Runtime C++ package was not found at ${ONNXRUNTIME_ROOT}; "
